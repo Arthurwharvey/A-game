@@ -1,0 +1,34 @@
+{
+  "theme": "original fantasy pixel-art sprites",
+  "license": "You can use and edit these generated sprites for your game.",
+  "matched_to_code": {
+    "tile_size": "50x50 because move_dist = 50",
+    "attack_box": "25x25 because your attack boxes are pygame.Rect(..., 25, 25)",
+    "gui_sizes": "matched to your movegui, attackgui, endturngui, continuegui, newgamegui, soundgui, topgui, and gui Rect sizes"
+  },
+  "files": [
+    "attack_slash_25.png",
+    "attack_slash_50.png",
+    "attack_sword_50.png",
+    "bottom_panel_800x200.png",
+    "button_200x100.png",
+    "button_350x150.png",
+    "button_hover_200x100.png",
+    "button_hover_350x150.png",
+    "end_turn_hourglass_50.png",
+    "enemy_goblin_50.png",
+    "enemy_skull_50.png",
+    "gold_coin_50.png",
+    "grass_tile_50.png",
+    "health_heart_50.png",
+    "move_boot_50.png",
+    "player_knight_50.png",
+    "settings_gear_50.png",
+    "sound_button_150x50.png",
+    "sound_button_hover_150x50.png",
+    "sound_off_50.png",
+    "sound_on_50.png",
+    "stone_wall_50.png",
+    "top_panel_800x100.png"
+  ]
+}
