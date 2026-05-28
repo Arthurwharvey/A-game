@@ -2,6 +2,8 @@ import pygame
 from random import randint
 import time 
 import heapq
+from enemy import Enemy
+
 
 pygame.init()
 #defining the game window
@@ -14,11 +16,10 @@ playerdown = True
 playerright = True
 playerup = True
 
+
 playerturn = True 
 attackboxtodraw = None
-enemyhealth = 50 #this is the brightness of the red in the enemy
 playerhealthinitial = 150
-enemyattack = 10 #this is damage
 attacksinitial = 1
 screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT)) #draw the screen
 playsound = False 
@@ -88,75 +89,7 @@ stall7_potion_upgrade_highlight_img = pygame.image.load("fantasy_pixel_sprites_s
 stall8_magic_upgrade_img = pygame.image.load("fantasy_pixel_sprites_shop_assets/stall8_magic_upgrade_100x150.png").convert_alpha()
 stall8_magic_upgrade_highlight_img = pygame.image.load("fantasy_pixel_sprites_shop_assets/stall8_magic_upgrade_highlight_100x150.png").convert_alpha()
 
-#this function takes things and gives thier coordinates on a grid
-def recttogrid(rect):
-    gridx = rect.x // move_dist
-    gridy = rect.y // move_dist
-    return gridx, gridy
 
-#this function takes coordinates of a grid and turns them into pixel values 
-def gridtopixel(gridpos):
-    gridx, gridy = gridpos
-    pixelx = gridx * move_dist
-    pixely = gridy * move_dist
-    return pixelx, pixely
-
-def heuristic(current, goal):
-    currentx, currenty = current
-    goalx, goaly = goal
-    distance = abs(currentx - goalx) + abs(currenty - goaly)
-    return distance
-
-#this function gives the distance from one object to another
-def iswalkable(gridpos, goal):
-    pixelx, pixely = gridtopixel(gridpos)
-    testrect = pygame.Rect(pixelx, pixely, 50, 50)
-    if not boundary.contains(testrect):
-        return False
-    if testrect.collidelist(stones) != -1 and gridpos != goal:
-        return False
-    return True
-    #this function checks if a tile on a grid is clear or not 
-def getneighbors(gridpos, goal):
-    gridx, gridy = gridpos
-    possibleneighbors = [
-        (gridx - 1, gridy),
-        (gridx + 1, gridy),
-        (gridx, gridy - 1),
-        (gridx, gridy + 1),
-    ]
-    goodneighbors = []
-    for neighbor in possibleneighbors:
-        if iswalkable(neighbor, goal):
-            goodneighbors.append(neighbor)
-    return goodneighbors
-    #this function gets the four neighbors of a object and gives the ones that are walkable
-def astar(start, goal):
-    openlist = []
-    heapq.heappush(openlist, (0, start))
-
-    camefrom = {}
-
-    gscore = {}
-    gscore[start] = 0
-    while len(openlist) > 0:
-        current = heapq.heappop(openlist)[1]
-        if current == goal:
-            path = []
-            while current in camefrom:
-                path.append(current)
-                current = camefrom[current]
-            path.reverse()
-            return path
-        for neighbor in getneighbors(current, goal):
-            newgscore = gscore[current] + 1
-            if neighbor not in gscore or newgscore < gscore[neighbor]:
-                camefrom[neighbor] = current 
-                gscore[neighbor] = newgscore
-                fscore = newgscore + heuristic(neighbor, goal)
-                heapq.heappush(openlist, (fscore, neighbor))
-    return[]
-    #this is the a* algorithm brain
 def drawGrid():
     blockSize = 50
     for x in range(0, SCREEN_WIDTH, blockSize):
@@ -167,9 +100,9 @@ def drawGrid():
 
 move_dist = 50
 movenuminitial = 5
-enemymovenum = randint(4,6) #its a random number instead of five to feel more natural
 turnnum = 0
-goldnum = 110
+roundnum = 0
+goldnum = 5
 menuon = False
 movemode = True
 attackdamageinital = 10 #attack damage for the play
@@ -204,7 +137,6 @@ attacknumdisplay = font.render(str(attacks), True, (255,0,0))
 goldtext = font.render('Gold:', True, (255,255,255))
 goldnumdisplay = font.render(str(goldnum), True, (255,0,0))
 settingsgui = pygame.Rect(675, 25, 50, 50)
-enemy = pygame.Rect(50 * randint(0, 15), 50 * randint(0, 11), 50, 50)
 shop = pygame.Rect(51, 151, 698, 398)
 upgradedmovenum = movenum
 upgradedattacks = attacks
@@ -259,52 +191,75 @@ stall8costdisplay = font.render("cost " + str(stall8cost), True, (255,0,0))
 
 #defining all the rects and texts
 
-def enemyMove():
-    global enemymovenum, playerhealthgreen, enemyattack
-    
-    start = recttogrid(enemy)
-    goal = recttogrid(player)
-    path = astar(start, goal)
-    if len(path) > 1:
-        nextsquare = path[0]
-        nextx, nexty = gridtopixel(nextsquare)
-        enemy.x = nextx
-        enemy.y = nexty
-        enemymovenum -= 1
-    elif len(path) == 1: #if it is one block away
-        enemymovenum = 0
-        if playerhealthgreen >= 0 and enemyalive: #this is like the whole attack function
-            playerhealthgreen -= enemyattack
-    else:
-        enemymovenum = 0
+def player_touching_enemy():
+    for enemyobj in enemy_list:
+        if enemyobj.alive and player.colliderect(enemyobj.hitbox):
+            return enemyobj
+    return None
 
-    time.sleep(0.1) #I hate time.sleep
-    
+
+def all_enemies_dead():
+    return len(enemy_list) > 0 and all(not enemyobj.alive for enemyobj in enemy_list)
+
+
+def spawn_stones():
+    global stones
+    stones = []
+    for _ in range(randint(30,50)):
+        stone = pygame.Rect(50 * randint(0, 15), 50 * randint(2, 11), 50, 50)
+        while stone.colliderect(player): #make them stones
+            stone = pygame.Rect(50 * randint(0, 15), 50 * randint(2, 11), 50, 50)
+        stones.append(stone) #if the stones hit players then no good
+
+
+def spawn_golds():
+    global golds
+    golds = []
+    gold_amount = randint(goldrangemin,goldrangemax)
+    while len(golds) < gold_amount:
+        gold = pygame.Rect(50 * randint(0, 15), 50 * randint(0, 11), 50, 50)
+        if gold.collidelist(stones) == -1 and not gold.colliderect(player):
+            golds.append(gold)
+
+
+def spawn_enemies():
+    global enemy_list
+    enemy_list = []
+    while len(enemy_list) < roundnum + 2:
+        new_enemy = Enemy()
+        if (
+            new_enemy.hitbox.collidelist(stones) == -1
+            and not new_enemy.hitbox.colliderect(player)
+            and not any(new_enemy.hitbox.colliderect(enemyobj.hitbox) for enemyobj in enemy_list)
+        ):
+            enemy_list.append(new_enemy)
+
+
 def playerCollide():
-    global playerleft, playerdown, playerright, playerup, enemyalive
+    global playerleft, playerdown, playerright, playerup
     player.move_ip(-move_dist, 0) #the way this works is it moves it forwards, and then it checks the stuff and then it moves it back
-    if not boundary.contains(player) or (enemyalive and player.colliderect(enemy)) or player.collidelist(stones)!= -1: #if it is in boundry, the enemy exists, and the enemy is not there, and it isnt hitting a stone, it can move
+    if not boundary.contains(player) or player_touching_enemy() is not None or player.collidelist(stones)!= -1: #if it is in boundry, the enemy exists, and the enemy is not there, and it isnt hitting a stone, it can move
         playerleft = False
     else:
         playerleft = True
     player.move_ip(move_dist, 0)
 
     player.move_ip(move_dist, 0)
-    if not boundary.contains(player) or (enemyalive and player.colliderect(enemy)) or player.collidelist(stones)!= -1:
+    if not boundary.contains(player) or player_touching_enemy() is not None or player.collidelist(stones)!= -1:
         playerdown = False
     else:
         playerdown = True
     player.move_ip(-move_dist, 0)
 
     player.move_ip(0, -move_dist)
-    if not boundary.contains(player) or (enemyalive and player.colliderect(enemy)) or player.collidelist(stones)!= -1:
+    if not boundary.contains(player) or player_touching_enemy() is not None or player.collidelist(stones)!= -1:
         playerup = False
     else:
         playerup = True
     player.move_ip(0, move_dist)
 
     player.move_ip(0, move_dist)
-    if not boundary.contains(player) or (enemyalive and player.colliderect(enemy)) or player.collidelist(stones)!= -1:
+    if not boundary.contains(player) or player_touching_enemy() is not None or player.collidelist(stones)!= -1:
         playerright = False
     else:
         playerright = True
@@ -316,45 +271,28 @@ def playerCollide():
 
 
 def startmap(): #this is for like new game, and also the start
-    global stones, menuon, enemy, turnnum, goldnum, movenum 
+    global stones, menuon, turnnum, roundnum, goldnum, movenum 
     global enemyhealth, movemode, golds, lost, playerhealth, enemyalive, attacks 
     global shopmode, attacksinitial, playerhealthinitial, movenuminital, goldrangemin
     global goldrangeinitialmin, goldrangemax, goldranginitialmax, attackdamage 
-    global upgradedmovenum, upgradedattacks, playerhealthgreen, playerhealthred #so many globals lol
+    global upgradedmovenum, upgradedattacks, playerhealthgreen, playerhealthred, enemy_list #so many globals lol
     goldrangemin = goldrangeinitialmin 
     goldrangemax = goldrangeinitialmax
-    golds = []
-    for _ in range(randint(goldrangemin,goldrangemax)):
-        x = 50 * randint(0, 15)
-        y = 50 * randint(0, 11)
-        golds.append(pygame.Rect(x, y, 50, 50))
-        #make them golds
-
-
-    stones = []
-    for _ in range(randint(30,50)):
-        stone = pygame.Rect(50 * randint(0, 15), 50 * randint(2, 11), 50, 50)
-        while stone.colliderect(player): #make them stones
-            stone = pygame.Rect(50 * randint(0, 15), 50 * randint(2, 11), 50, 50)
-        stones.append(stone) #if the stones hit players then no good
-    for gold in golds[:]:
-        if gold.collidelist(stones) != -1:
-            golds.remove(gold)
-            x = 50 * randint(0, 15)
-            y = 50 * randint(0, 11)
-            golds.append(pygame.Rect(x, y, 50, 50))
-            #if the golds hit the stones then no good
+    spawn_stones()
+    spawn_golds()
 
     
     menuon = False
-    enemy = pygame.Rect(50 * randint(0, 15), 50 * randint(0, 11), 50, 50)
-    while enemy.collidelist(stones) != -1 or enemy.colliderect(player):
-        enemy = pygame.Rect(50 * randint(0, 15), 50 * randint(2, 11), 50, 50) #if enemy is in bad place then move it
+    # for number in range(1,13):
+    #     number = Enemy()
+    #     enemy_list.append(number)
+    # for enemy in enemy_list:
+    #     print(enemy.x, enemy.y)
+    roundnum = 0
+    spawn_enemies()
     turnnum = 0
-    goldnum = 110
+    goldnum = 5
     movenum = movenuminitial
-    enemyhealth = 50
-    enemyalive = True
     playerhealthred = playerhealthinitial
     playerhealthgreen = playerhealthinitial
     attacks = attacksinitial
@@ -383,8 +321,6 @@ while run: #its the main function thingy
     attackboxup = pygame.Rect(player.x +12.5, player.y -12.5, 25, 25)
     attackboxdown = pygame.Rect(player.x + 12.5, player.y + 37.5, 25, 25)
     attackboxleft = pygame.Rect(player.x -12.5, player.y +12.5, 25, 25)
-    enemyhealthtotal = pygame.Rect(enemy.x, enemy.y, 50, 5)
-    enemyhealthleft = pygame.Rect(enemy.x, enemy.y, enemyhealth, 5)
     playerhealthtotal = pygame.Rect(400, 40, playerhealthred, 25)
     playerhealthleft = pygame.Rect(400, 40, playerhealthgreen, 25)
     
@@ -427,7 +363,8 @@ while run: #its the main function thingy
                         if movemode:
                             player.move_ip(-move_dist, 0)
 
-                            if enemyalive and player.colliderect(enemy):
+                            hit_enemy = player_touching_enemy()
+                            if hit_enemy is not None:
                                 player.move_ip(move_dist, 0)
                                 if attacks > 0:
                                     attackboxtodraw = attackboxleft
@@ -446,7 +383,8 @@ while run: #its the main function thingy
                         if movemode:
                             player.move_ip(move_dist, 0)
 
-                            if enemyalive and player.colliderect(enemy):
+                            hit_enemy = player_touching_enemy()
+                            if hit_enemy is not None:
                                 player.move_ip(-move_dist, 0)
                                 if attacks > 0:
                                     attackboxtodraw = attackboxright
@@ -465,7 +403,8 @@ while run: #its the main function thingy
                         if movemode:
                             player.move_ip(0, -move_dist)
 
-                            if enemyalive and player.colliderect(enemy):
+                            hit_enemy = player_touching_enemy()
+                            if hit_enemy is not None:
                                 player.move_ip(0, move_dist)
                                 if attacks > 0:
                                     attackboxtodraw = attackboxup
@@ -487,7 +426,8 @@ while run: #its the main function thingy
                         if movemode:
                             player.move_ip(0, move_dist)
 
-                            if enemyalive and player.colliderect(enemy):
+                            hit_enemy = player_touching_enemy()
+                            if hit_enemy is not None:
                                 player.move_ip(0, -move_dist)
                                 if attacks > 0:
                                     attackboxtodraw = attackboxdown
@@ -523,36 +463,59 @@ while run: #its the main function thingy
     
 
     if not playerturn: #its enemy time
-        
-        if enemymovenum > 0:
-            enemyMove()
-        else: #reset map kinda
+        all_enemies_done = True
+
+        for enemyobj in enemy_list:
+            if enemyobj.alive and enemyobj.movenum > 0:
+                playerhealthgreen = enemyobj.enemyMove(playerhealthgreen, player, stones, enemy_list)
+                all_enemies_done = False
+
+        if all_enemies_done: #reset map kinda
             playerturn = True
             movenum = upgradedmovenum
-            enemymovenum = randint(4,6)
             turnnum += 1
             attacks = upgradedattacks
+            for enemyobj in enemy_list:
+                enemyobj.movenum = randint(4,6)
         
         if playerhealthgreen <= 10: #ur ded
             lost = True
             menuon = True
     if attackboxtodraw is not None: #yah hit em
-        if attackboxtodraw.colliderect(enemy):
-            if enemyhealth >= 20:
-                enemyhealth -= attackdamage
+        for enemyobj in enemy_list:
+            if enemyobj.alive and attackboxtodraw.colliderect(enemyobj.hitbox):
+                enemyobj.health -= attackdamage
+                if enemyobj.health <= 0:
+                    enemyobj.alive = False #yah kill him
                 attackboxtodraw = None
-            else:
-                enemyalive = False #yah kill him
+                break
+
+    if all_enemies_dead():
+        shopmode = True
+    if goldnum < 5:
+        shopmode = False
+    if all_enemies_dead() and not shopmode:
+        roundnum += 1
+        spawn_stones()
+        spawn_golds()
+        spawn_enemies()
+        playerhealthgreen = playerhealthred
+        playerturn = True
+        movenum = upgradedmovenum
+        attacks = upgradedattacks
     
     
         
 
     player.clamp_ip(boundary)
-    enemy.clamp_ip(boundary)#pls no escape
-    if enemyalive:
-        screen.blit(enemy_img, enemy)
-        pygame.draw.rect(screen, (255, 0, 0), enemyhealthtotal)
-        pygame.draw.rect(screen, (0, 255, 0), enemyhealthleft)
+    for enemyobj in enemy_list:
+        enemyobj.hitbox.clamp_ip(boundary)#pls no escape
+        if enemyobj.alive:
+            screen.blit(enemy_img, enemyobj.hitbox)
+            enemyhealthtotal = pygame.Rect(enemyobj.x, enemyobj.y, 50, 5)
+            enemyhealthleft = pygame.Rect(enemyobj.x, enemyobj.y, enemyobj.health, 5)
+            pygame.draw.rect(screen, (255, 0, 0), enemyhealthtotal)
+            pygame.draw.rect(screen, (0, 255, 0), enemyhealthleft)
     screen.blit(player_img, player)
     drawGrid()
     screen.blit(top_panel_img, topgui)
@@ -696,8 +659,6 @@ while run: #its the main function thingy
             screen.blit(button_hover_350_img, newgamegui)
             if event.type == pygame.MOUSEBUTTONDOWN:
                 startmap()
-        if enemy.collidelist(stones)!= -1:
-                    enemy = pygame.Rect(50 * randint(0, 15), 50 * randint(0, 11), 50, 50)
         
         if soundgui.collidepoint(mouse_pos):
             screen.blit(sound_button_hover_img, soundgui)
